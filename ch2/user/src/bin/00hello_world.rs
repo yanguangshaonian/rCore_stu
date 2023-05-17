@@ -4,6 +4,7 @@
 use user_lib::*;
 
 #[no_mangle]
-fn main() {
+fn main() -> i32 {
     println!("123");
+    0
 }
