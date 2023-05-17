@@ -20,6 +20,7 @@ build_elf: clean
  	cargo build --$(MODE) --target=$(TARGET)
 
 
+# 把每个elf文件去掉无关代码
 build: build_elf
 	@$(foreach elf, $(ELFS), $(OBJCOPY) $(elf) --strip-all -O binary $(patsubst $(TARGET_DIR)/%, $(TARGET_DIR)/%.bin, $(elf));)
 
