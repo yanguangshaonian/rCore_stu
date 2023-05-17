@@ -2,6 +2,7 @@
 #![feature(linkage)]  // 开启弱链接特性
 #![feature(panic_info_message)]
 
+pub mod syscall;
 pub mod user_lang_items;
 pub use user_lang_items::*;
 
