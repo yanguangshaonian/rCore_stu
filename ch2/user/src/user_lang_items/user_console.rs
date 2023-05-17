@@ -1,4 +1,5 @@
 use core::fmt::{Arguments, Write, Result};
+use crate::syscall::sys_write;
 
 struct Stdout;
 
@@ -6,7 +7,7 @@ const STDOUT: usize = 1;
 
 impl Write for Stdout {
     fn write_str(&mut self, s: &str) -> Result {
-        // ... todo 实现系统调用
+        sys_write(STDOUT, s.as_bytes());
         Ok(())
     }
 }
