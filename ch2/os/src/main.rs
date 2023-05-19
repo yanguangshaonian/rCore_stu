@@ -11,6 +11,7 @@ pub mod sbi;
 pub mod batch;
 pub mod sync;
 pub mod trap;
+pub mod syscall;
 
 // 汇编脚本引入, 调整内核的内存布局之后, 会跳入到 rust_main中执行
 global_asm!(include_str!("entry.asm"));
@@ -35,6 +36,7 @@ pub fn rust_main(){
     println!("sbss: {:#x}, ebss: {:#x}", sbss as usize, ebss as usize);
     println!("boot_stack_top_bound: {:#x}, boot_stack_lower_bound: {:#x}", boot_stack_top_bound as usize, boot_stack_lower_bound as usize);
 
+    trap::init();
     batch::init();
     batch::run_next_app();
 }

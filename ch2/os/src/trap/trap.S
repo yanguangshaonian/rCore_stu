@@ -38,7 +38,7 @@ __alltraps:           # __alltraps 符号的实现
     sd t2, 2*8(sp)          # 保存用户栈的地址到内核栈 trap context中
     # 设置 trap_handler(cx: &mut TrapContext) 的输入参数
     mv a0, sp               # 将 TrapContext 的地址赋值给 a0
-    call trap_handler       # 调用 trap_handler 函# 数
+    call trap_handler       # 调用 trap_handler 分发函数
 
 __restore:                  # __restore 符号的实现
     # case1: 开始运行应用程序
