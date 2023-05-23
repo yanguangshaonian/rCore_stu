@@ -1,7 +1,6 @@
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
 
-/*设置用户程序链接的基础起始位置为0x80400000*/
 BASE_ADDRESS = 0x80400000;
 
 SECTIONS
