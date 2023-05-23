@@ -1,10 +1,7 @@
 #![no_std]
 #![no_main]
 
-#[macro_use]
-extern crate user_lib;
-
-use user_lib::yield_;
+use user_lib::{syscall::*, *};
 
 const WIDTH: usize = 10;
 const HEIGHT: usize = 2;
@@ -16,7 +13,7 @@ fn main() -> i32 {
             print!("B");
         }
         println!(" [{}/{}]", i + 1, HEIGHT);
-        yield_();
+        sys_yield();
     }
     println!("Test write_b OK!");
     0
