@@ -9,7 +9,7 @@ extern "C" {
 // 得到用户app的数量
 fn get_num_app() -> usize{
     unsafe{
-        _num_app as usize as *const usize.read_volatile()
+        (_num_app as usize as *const usize).read_volatile()
     }
 }
 
@@ -27,7 +27,7 @@ pub fn load_app() {
     };
 
     // 清除缓存
-    unsafe { asm!("fence.i" :::: "volatile"); }
+    unsafe { asm!("fence.i"); }
 
     // 加载app
     for app_id in 0..num_app {

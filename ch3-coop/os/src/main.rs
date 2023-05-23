@@ -8,9 +8,9 @@ use lang_items::console;
 
 pub mod lang_items;
 pub mod sbi;
-// pub mod batch;
+pub mod batch;
 pub mod sync;
-// pub mod trap;
+pub mod trap;
 pub mod syscall;
 pub mod loader;
 pub mod config;
@@ -39,9 +39,12 @@ pub fn rust_main(){
     println!("boot_stack_top_bound: {:#x}, boot_stack_lower_bound: {:#x}", boot_stack_top_bound as usize, boot_stack_lower_bound as usize);
 
     loader::load_app();
-    // trap::init();
-    // batch::init();
-    // batch::run_next_app();
+    trap::init();
+    batch::init();
+    batch::run_next_app();
+    loop {
+
+    }
 }
 
 /// ## 初始化bss段
