@@ -2,6 +2,7 @@ use std::fs::{read_dir, File};
 use std::io::{Result, Write};
 
 fn main() {
+    // 主要功能是把用户的应用程序加载到内核中
     println!("cargo:rerun-if-changed=../user/src/");
     println!("cargo:rerun-if-changed={}", TARGET_PATH);
     insert_app_data().unwrap();
