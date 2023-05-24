@@ -93,7 +93,7 @@ pub fn run_next_app() -> ! {
         // 得到用户栈的栈顶
         let user_stack_top = USER_STACK.as_ptr() as usize + USER_STACK_SIZE;
         // 得到用户trap的上下文以及寄存器状态
-        let user_trap_context = TrapContext::app_init_context(app_entry_ptr, user_stack_top);
+        let user_trap_context = TrapContext::from(app_entry_ptr, user_stack_top);
 
         // 把用户trap copy到内核栈
         let kernel_stack_top = KERNEL_STACK.as_ptr() as usize + KERNEL_STACK_SIZE;  // 现在栈顶和栈底都在一个内存位置

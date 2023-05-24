@@ -39,8 +39,9 @@ pub fn rust_main(){
     println!("sbss: {:#x}, ebss: {:#x}", sbss as usize, ebss as usize);
     println!("boot_stack_top_bound: {:#x}, boot_stack_lower_bound: {:#x}", boot_stack_top_bound as usize, boot_stack_lower_bound as usize);
 
-    loader::load_app();
     trap::init();
+    loader::load_app();
+    task::run_first_task();
     // batch::init();
     // batch::run_next_app();
     loop {

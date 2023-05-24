@@ -44,7 +44,7 @@ run:build_elf $(KERNEL_BIN) $(SYMBOL_MAP) kill
 		-device loader,file=$(KERNEL_BIN),addr=$(KERNEL_ENTRY)
 
 clean:
-	rm -rf ./target* && rm -rf ./src/link_app.S
+	#rm -rf ./target* && rm -rf ./src/link_app.S
 
 kill:
 	-kill -9 $(QEMU_PID)
