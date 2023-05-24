@@ -7,7 +7,7 @@ use riscv::register::{
     stval, stvec,
 };
 pub use context::TrapContext;
-use crate::batch::run_next_app;
+// use crate::batch::run_next_app;
 use crate::println;
 use crate::syscall::syscall;
 
@@ -43,12 +43,12 @@ pub fn trap_handler(trap_context: &mut TrapContext) -> &mut TrapContext {
         // 访问不允许的内存
         Trap::Exception(Exception::StoreFault) | Trap::Exception(Exception::StorePageFault) => {
             println!("[kernel] PageFault in application, kernel killed it.");
-            run_next_app();
+            // run_next_app();
         }
         // 非法指令
         Trap::Exception(Exception::IllegalInstruction) => {
             println!("[kernel] IllegalInstruction in application, kernel killed it.");
-            run_next_app();
+            // run_next_app();
         }
         // 未知错误
         _ => {

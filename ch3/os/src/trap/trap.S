@@ -43,7 +43,9 @@ __alltraps:           # __alltraps 符号的实现
 __restore:                  # __restore 符号的实现
     # case1: 开始运行应用程序
     # case2: 从处理完中断后返回 U 级别
-    mv sp, a0               # 将 a0 中保存的内核栈地址赋值给 sp  这个首次进入是在内核进入首次进入sp 这里会被修改为KERNEL_STACK_SIZE, 被接管
+
+    # 注释, 栈顶已经由 switch 恢复了
+    # mv sp, a0               # 将 a0 中保存的内核栈地址赋值给 sp  这个首次进入是在内核进入首次进入sp 这里会被修改为KERNEL_STACK_SIZE, 被接管
 
     # 恢复 sstatus/sepc
     ld t0, 32*8(sp)         # 从栈空间中读取 sstatus 寄存器的值

@@ -1,9 +1,11 @@
 //! App management syscalls
-use crate::batch::run_next_app;
+// use crate::batch::run_next_app;
 use crate::println;
+use crate::task::exit_current_and_run_next;
 
 /// 任务退出, 并立即切换任务
 pub fn sys_exit(exit_code: i32) -> ! {
     println!("[kernel] Application exited with code {}", exit_code);
-    run_next_app()
+    exit_current_and_run_next();
+    panic!("Unreachable in sys_exit!");
 }

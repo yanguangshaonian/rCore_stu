@@ -8,7 +8,7 @@ use lang_items::console;
 
 pub mod lang_items;
 pub mod sbi;
-pub mod batch;
+// pub mod batch;
 pub mod sync;
 pub mod trap;
 pub mod syscall;

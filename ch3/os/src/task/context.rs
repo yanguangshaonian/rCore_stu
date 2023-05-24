@@ -27,8 +27,8 @@ impl TaskContext{
             fn __restore();
         }
         Self {
-            ra: __restore as usize,
-            sp: kernel_stack_ptr,
+            ra: __restore as usize,  // 新创建的任务, 在switch ret 之后 直接进入 trap返回函数
+            sp: kernel_stack_ptr,  // 这里设置 应用内核栈的栈顶了, 后面会被switch 恢复, 所以我们在trap.S中 注释mv sp, a0
             s: [0; 12],
         }
     }
