@@ -56,7 +56,6 @@ pub fn trap_handler(trap_context: &mut TrapContext) -> &mut TrapContext {
             exit_current_and_run_next();
         }
         Trap::Interrupt(Interrupt::SupervisorTimer) => {
-            println!("Clock interrupt Clock interrupt Clock interrupt Clock interrupt");
             // 发生时钟中断之后, 继续设置下一个时钟中断的发起时间
             set_next_trigger();
             // 暂停当前任务, 切换新的任务
