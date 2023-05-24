@@ -13,7 +13,7 @@ fn main() -> i32 {
             print!("B");
         }
         println!(" [{}/{}]", i + 1, HEIGHT);
-        // sys_yield();
+        sys_yield();
     }
     println!("Test write_b OK!");
     0
