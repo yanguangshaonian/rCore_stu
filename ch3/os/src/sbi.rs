@@ -38,3 +38,8 @@ pub fn shutdown() -> ! {
     sbi_call(SRST_EXTENSION, SBI_SHUTDOWN, 0, 0, 0);
     panic!("It should shutdown!")
 }
+
+// 设置 mtimecmp 的值
+pub fn set_timer(timer: usize) {
+    sbi_call(SBI_SET_TIMER, timer, 0, 0, 0);
+}

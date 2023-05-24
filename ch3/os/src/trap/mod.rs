@@ -1,15 +1,14 @@
 mod context;
 
 use core::arch::global_asm;
-use riscv::register::{
-    mtvec::TrapMode,
-    scause::{self, Exception, Trap},
-    stval, stvec,
-};
+use riscv::register::{mtvec::TrapMode, scause::{self, Exception, Trap}, sie, stval, stvec};
+use riscv::register::scause::Interrupt;
+
 pub use context::TrapContext;
-// use crate::batch::run_next_app;
 use crate::println;
 use crate::syscall::syscall;
+use crate::task::{exit_current_and_run_next, suspend_current_and_run_next};
+use crate::timer::set_next_trigger;
 
 
 
@@ -26,6 +25,12 @@ pub fn init() {
     }
 }
 
+// 设置riscv 允许定时器中断
+pub fn enable_timer_interrupt() {
+    unsafe {
+        sie::set_stimer();
+    }
+}
 
 // 这个函数是 trap.S 中__alltraps 保存完所有寄存器在内核栈 之后会进入到这里
 #[no_mangle]
@@ -43,12 +48,19 @@ pub fn trap_handler(trap_context: &mut TrapContext) -> &mut TrapContext {
         // 访问不允许的内存
         Trap::Exception(Exception::StoreFault) | Trap::Exception(Exception::StorePageFault) => {
             println!("[kernel] PageFault in application, kernel killed it.");
-            // run_next_app();
+            exit_current_and_run_next();
         }
         // 非法指令
         Trap::Exception(Exception::IllegalInstruction) => {
             println!("[kernel] IllegalInstruction in application, kernel killed it.");
-            // run_next_app();
+            exit_current_and_run_next();
+        }
+        Trap::Interrupt(Interrupt::SupervisorTimer) => {
+            println!("Clock interrupt Clock interrupt Clock interrupt Clock interrupt");
+            // 发生时钟中断之后, 继续设置下一个时钟中断的发起时间
+            set_next_trigger();
+            // 暂停当前任务, 切换新的任务
+            suspend_current_and_run_next();
         }
         // 未知错误
         _ => {
