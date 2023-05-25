@@ -13,6 +13,8 @@ pub enum TaskStatus {
 // 一个任务的主体, 用来保存或者控制一个任务所有需要的东西
 #[derive(Copy, Clone)]
 pub struct TaskControlBlock {
+    pub user_time: usize,  // 用户态程序用的时间
+    pub kernel_time: usize,  // 内核态程序所用的时间
     pub task_status: TaskStatus,
     pub task_cx: TaskContext,
 }
