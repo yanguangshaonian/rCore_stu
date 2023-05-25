@@ -7,7 +7,7 @@ use riscv::register::scause::Interrupt;
 pub use context::TrapContext;
 use crate::println;
 use crate::syscall::syscall;
-use crate::task::{exit_current_and_run_next, suspend_current_and_run_next};
+use crate::task::{exit_current_and_run_next, suspend_current_and_run_next, TASK_MANAGER};
 use crate::timer::set_next_trigger;
 
 
@@ -35,6 +35,10 @@ pub fn enable_timer_interrupt() {
 // 这个函数是 trap.S 中__alltraps 保存完所有寄存器在内核栈 之后会进入到这里
 #[no_mangle]
 pub fn trap_handler(trap_context: &mut TrapContext) -> &mut TrapContext {
+    // 进入到了内核态, 需要把之前的用户消耗时间统计在用户时间上
+    TASK_MANAGER.kernel_time_start();
+
+
     let scause = scause::read(); // trap 发生的原因
     let stval = stval::read(); // trap的附加信息
 
@@ -70,6 +74,8 @@ pub fn trap_handler(trap_context: &mut TrapContext) -> &mut TrapContext {
             );
         }
     }
+    // 即将进入用户态, 把内核使用的时间统计在内核时间上
+    TASK_MANAGER.user_time_start();
     trap_context
 }
 
