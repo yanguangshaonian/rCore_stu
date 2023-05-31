@@ -46,5 +46,5 @@ clean:
 	rm -rf ./target* && rm -rf ./src/link_app.S
 
 kill:
-	pkill -9 qemu
+	-pkill -9 qemu
 
