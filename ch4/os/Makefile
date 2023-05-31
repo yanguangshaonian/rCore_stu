@@ -26,7 +26,7 @@ $(KERNEL_BIN): build_elf
 	@$(OBJCOPY) $(KERNEL_ELF) --strip-all -O binary $@
 
 
-debug:build_elf $(KERNEL_BIN) $(SYMBOL_MAP)
+debug:build_elf $(KERNEL_BIN) $(SYMBOL_MAP) kill
 	$(QEMU_CMD_PATH) \
 		-machine virt \
 		-display none \
