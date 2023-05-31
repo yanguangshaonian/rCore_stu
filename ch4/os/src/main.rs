@@ -2,6 +2,8 @@
 #![no_std]
 #![no_main]
 
+extern crate alloc;
+
 use core::arch::global_asm;
 use sbi::{console_put_char, shutdown};
 use lang_items::console;
@@ -15,6 +17,7 @@ pub mod loader;
 pub mod config;
 pub mod task;
 pub mod timer;
+pub mod mm;
 
 #[path = "boards/qemu.rs"]
 mod board;
@@ -44,12 +47,14 @@ pub fn rust_main(){
     println!("sbss: {:#x}, ebss: {:#x}", sbss as usize, ebss as usize);
     println!("boot_stack_top_bound: {:#x}, boot_stack_lower_bound: {:#x}", boot_stack_top_bound as usize, boot_stack_lower_bound as usize);
 
-    trap::init();
+    // 初始化动态内存分配器, 使我们能在内核中使用动态大小数据类型
+    mm::heap_allocator::init_heap();
 
+    trap::init();
     loader::load_app();
     trap::enable_timer_interrupt();  // 允许定时器中断
     timer::set_next_trigger();  // 在进入用户态之前, 设置一个时钟中断, 防止第一个用户任务死循环
-    task::run_first_task();
+    // task::run_first_task();
 
     panic!("Disable run here")
 }
