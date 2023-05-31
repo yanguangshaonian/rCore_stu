@@ -9,4 +9,7 @@ pub const MEMORY_END: usize = 0x80800000;  // 设置我们当前操作系统最�
 pub const USER_STACK_SIZE: usize = 4096 * 2;  // 每个应用用户态的栈大小为8kb
 pub const KERNEL_STACK_SIZE: usize = 4096 * 2; // 每个应用的内核栈
 
+pub const TRAMPOLINE: usize = usize::MAX - PAGE_SIZE + 1;  // __alltraps对齐到了这里, (内核空间和用户空间这里虚拟地址都用这个)虚拟地址最高页 存放跳板, 跳板那一页, 被映射到 strampoline段(trap) 实际的物理地址, 即陷入时 cpu需要跳转的地址
+pub const TRAP_CONTEXT: usize = TRAMPOLINE - PAGE_SIZE;  // 用户 trap context开始的位置 在次高页
+
 pub use crate::board::*;

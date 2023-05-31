@@ -40,12 +40,16 @@ impl From<usize> for PhysPageNum {
 
 // 把物理地址转为 usize, 直接返回即可
 impl From<PhysAddr> for usize {
-    fn from(v: PhysAddr) -> Self { v.0 }
+    fn from(v: PhysAddr) -> Self {
+        v.0
+    }
 }
 
 // 把物理页结构体转为 usize类型的物理页 直接返回即可
 impl From<PhysPageNum> for usize {
-    fn from(v: PhysPageNum) -> Self { v.0 }
+    fn from(v: PhysPageNum) -> Self {
+        v.0
+    }
 }
 
 // 把PhysAddr 转为 PhysPageNum
@@ -67,12 +71,12 @@ impl PhysAddr {
         self.0 & (PAGE_SIZE - 1)
     }
 
-    // 舍去小数位, 把物理地址, 转为 物理页号
+    // 舍去小数位, 把物理地址, 转为 物理页号 向下取整
     pub fn floor(&self) -> PhysPageNum {
         PhysPageNum(self.0 / PAGE_SIZE)
     }
 
-    // 有小数统一 +1, 物理地址转为物理页号
+    // 有小数统一 +1, 物理地址转为物理页号  向上取整
     pub fn ceil(&self) -> PhysPageNum {
         PhysPageNum((self.0 + PAGE_SIZE - 1) / PAGE_SIZE)
     }
@@ -98,6 +102,23 @@ impl PhysPageNum {
     pub fn get_mut<T>(&self) -> &'static mut T {
         let pa: PhysAddr = (*self).into();
         unsafe { (pa.0 as *mut T).as_mut().unwrap() }
+    }
+}
+
+impl VirtAddr{
+    // 舍去小数位, 把虚拟地址转为物理页号 向下取整
+    pub fn floor(&self) -> VirtPageNum {
+        VirtPageNum(self.0 / PAGE_SIZE)
+    }
+
+    // 有小数统一+1 虚拟地址转为虚拟页号 向上取整
+    pub fn ceil(&self) -> VirtPageNum {
+        VirtPageNum((self.0 - 1 + PAGE_SIZE) / PAGE_SIZE)
+    }
+
+    // 虚拟地址得到业内偏移 只保留12个bit即可
+    pub fn page_offset(&self) -> usize {
+        self.0 & (PAGE_SIZE - 1)
     }
 }
 
@@ -128,6 +149,22 @@ impl From<usize> for VirtPageNum {
     }
 }
 
+// 虚拟地址 转为虚拟页号 向下取整
+impl From<VirtAddr> for VirtPageNum {
+    fn from(v: VirtAddr) -> Self {
+        assert_eq!(v.page_offset(), 0);
+        v.floor()
+    }
+}
+
+// 虚拟页号 转为虚拟地址 左移即可
+impl From<VirtPageNum> for VirtAddr {
+    fn from(v: VirtPageNum) -> Self {
+        // 左移12位
+        Self(v.0 << PAGE_SIZE_BITS)
+    }
+}
+
 
 impl VirtPageNum{
     // 从虚拟页号中 抽离 9 9 9 的布局
@@ -139,5 +176,27 @@ impl VirtPageNum{
             vpn >>= 9;
         }
         idx
+    }
+}
+
+
+// 代表一个range类型, 表示一段 虚拟地址 的区间
+#[derive(Copy, Clone)]
+pub struct VPNRange {
+    pub l: VirtPageNum,
+    pub r: VirtPageNum
+}
+
+impl Iterator for VPNRange {
+    type Item = VirtPageNum;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.l == self.r {
+            None
+        } else {
+            let current_vpn = self.l;
+            self.l = (self.l.0 + 1).into();
+            Some(current_vpn)
+        }
     }
 }
