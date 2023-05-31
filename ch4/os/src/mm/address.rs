@@ -41,6 +41,18 @@ impl From<PhysPageNum> for usize {
     fn from(v: PhysPageNum) -> Self { v.0 }
 }
 
+// 把PhysAddr 转为 PhysPageNum
+impl From<PhysAddr> for PhysPageNum {
+    fn from(v: PhysAddr) -> Self {
+        assert_eq!(v.page_offset(), 0);
+        v.floor()
+    }
+}
+
+// 把物理页转为物理地址(左移页宽即可)
+impl From<PhysPageNum> for PhysAddr {
+    fn from(v: PhysPageNum) -> Self { Self(v.0 << PAGE_SIZE_BITS) }
+}
 
 impl PhysAddr {
     // 从当前物理地址得到页内偏移(只保留12个bit即可)
@@ -59,15 +71,25 @@ impl PhysAddr {
     }
 }
 
-// 把PhysAddr 转为 PhysPageNum
-impl From<PhysAddr> for PhysPageNum {
-    fn from(v: PhysAddr) -> Self {
-        assert_eq!(v.page_offset(), 0);
-        v.floor()
-    }
-}
 
-// 把物理页转为物理地址(左移页宽即可)
-impl From<PhysPageNum> for PhysAddr {
-    fn from(v: PhysPageNum) -> Self { Self(v.0 << PAGE_SIZE_BITS) }
+impl PhysPageNum {
+    // // 从当前物理页保存的数据中得到所有的 PTE
+    // pub fn get_pte_array(&self) -> &'static mut [PageTableEntry] {
+    //     // 物理页号 转为物理地址
+    //     let pa: PhysAddr = (*self).into();
+    //     // 从物理页地址读出一页 512个8字节(4k)的数据
+    //     unsafe { core::slice::from_raw_parts_mut(pa.0 as *mut PageTableEntry, 512) }
+    // }
+
+    // 从当前物理页得到 引用类型的 byte array
+    pub fn get_bytes_array(&self) -> &'static mut [u8] {
+        let pa: PhysAddr = (*self).into();
+        unsafe { core::slice::from_raw_parts_mut(pa.0 as *mut u8, 4096) }
+    }
+
+    // 把物理页转为物理地址之后, 再转为T, 强转
+    pub fn get_mut<T>(&self) -> &'static mut T {
+        let pa: PhysAddr = (*self).into();
+        unsafe { (pa.0 as *mut T).as_mut().unwrap() }
+    }
 }

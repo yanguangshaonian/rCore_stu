@@ -49,7 +49,7 @@ pub fn rust_main(){
     println!("boot_stack_top_bound: {:#x}, boot_stack_lower_bound: {:#x}", boot_stack_top_bound as usize, boot_stack_lower_bound as usize);
 
     // 初始化动态内存分配器, 使我们能在内核中使用动态大小数据类型
-    mm::heap_allocator::init_heap();
+    mm::init();
 
     trap::init();
     loader::load_app();
