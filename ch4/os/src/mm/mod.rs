@@ -1,6 +1,7 @@
 pub mod heap_allocator;
 pub mod address;
 pub mod frame_allocator;
+pub mod page_table;
 
 
 
@@ -9,6 +10,4 @@ pub fn init(){
     heap_allocator::init_heap();
     // 初始化bin测试 物理页帧管理器
     frame_allocator::frame_allocator_test();
-
-
 }

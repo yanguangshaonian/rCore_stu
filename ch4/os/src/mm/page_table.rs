@@ -1,6 +1,8 @@
+use alloc::vec;
 use alloc::vec::Vec;
 use bitflags::*;
-use crate::mm::address::PhysPageNum;
+use crate::mm::address::{PhysPageNum, VirtAddr, VirtPageNum};
+use crate::mm::frame_allocator::{frame_alloc, FrameTracker};
 
 
 bitflags! {
@@ -72,6 +74,102 @@ impl PageTableEntry {
 // 页表
 pub struct PageTable {
     root_ppn: PhysPageNum,
-    // 这里保存的是页表每一页所占的物理页帧的页号
+    // 这里保存, 保存了 被映射出来的每级页表的物理帧, 页表被删除时, 页表所占用的物理帧 也被rust释放执行drop还给物理页帧管理器, FrameTracker 实现了 Drop trait
     frames: Vec<FrameTracker>,
 }
+
+impl PageTable {
+    // 创建根节点页表
+    pub fn new() -> Self {
+        let frame = frame_alloc().unwrap();
+        PageTable {
+            root_ppn: frame.ppn,
+            frames: vec![frame],
+        }
+    }
+
+    // 从stap寄存器保存的特定格式的token, 转为根节点页表
+    pub fn from_token(satp: usize) -> Self {
+        Self {
+            // 只保留44位 bit, 这44位bit, 就是 页表所在的物理页帧
+            root_ppn: PhysPageNum::from(satp & ((1usize << 44) - 1)),
+            frames: Vec::new(),
+        }
+    }
+
+}
+
+impl PageTable {
+    // 得到该页表被设置到 stap 需要的格式
+    // 注意, 这个只能是根节点才会用得到
+    pub fn token(&self) -> usize {
+        // 8 表示MODE, SV39分页机制开启
+        // 4bit 16bit 44bit 构成页表的 stap CSR的格式要求
+        8usize << 60 | self.root_ppn.0
+    }
+
+    // 寻找 指定页号, 如果不存在中间节点, 则创建出来, 知道找到三级页表的 指定下标 的 pte的指针
+    fn find_pte_create(&mut self, vpn: VirtPageNum) -> Option<&mut PageTableEntry> {
+        let idxs = vpn.indexes();
+        let mut ppn = self.root_ppn;
+        let mut result: Option<&mut PageTableEntry> = None;
+        for (i, idx) in idxs.iter().enumerate() {
+            // 得到一级页表的pte
+            let pte = &mut ppn.get_pte_array()[*idx];
+            // 到达最后一级, 不管有无数据直接 跳出, 返回 三级页表保存的信息  0或者指向  物理页44bit+权限10bit 的数据
+            if i == 2 {
+                result = Some(pte);
+                break;
+            }
+            // 如果没有中间节点
+            if pte.is_valid() == false {
+                let frame = frame_alloc().unwrap();
+                *pte = PageTableEntry::from(frame.ppn, PTEFlags::V);
+                self.frames.push(frame);
+            }
+            ppn = pte.ppn();
+        }
+        result
+    }
+
+    // 和 find_pte_create 差不多, 只不过这个不创建中间节点, 缺中间节点立马就返回
+    fn find_pte(&self, vpn: VirtPageNum) -> Option<&mut PageTableEntry> {
+        let idxs = vpn.indexes();
+        let mut ppn = self.root_ppn;
+        let mut result: Option<&mut PageTableEntry> = None;
+        for (i, idx) in idxs.iter().enumerate() {
+            let pte = &mut ppn.get_pte_array()[*idx];
+            if i == 2 {
+                result = Some(pte);
+                break;
+            }
+            if pte.is_valid() == false {
+                return None;
+            }
+            ppn = pte.ppn();
+        }
+        result
+    }
+
+    // 把虚拟页 映射到页表中, 并创建一个 物理页, 然后把物理页ppn组成pte的格式, copy到 虚拟页对应的页表项内
+    pub fn map(&mut self, vpn: VirtPageNum, ppn: PhysPageNum, flags: PTEFlags) {
+        // 查找vpn 没有中间节点就创建出来
+        let pte = self.find_pte_create(vpn).unwrap();
+        assert!(!pte.is_valid(), "vpn {:?} is mapped before mapping", vpn.0);
+        *pte = PageTableEntry::from(ppn, flags | PTEFlags::V);
+    }
+
+    // 把虚拟页 取消映射(注意, 取消之后, 外部一定要 把该虚拟页对应的物理页帧 还给全局的物理页帧管理器)
+    pub fn unmap(&mut self, vpn: VirtPageNum) {
+        let pte = self.find_pte(vpn).unwrap();
+        assert!(pte.is_valid(), "vpn {:?} is invalid before unmapping", vpn.0);
+        *pte = PageTableEntry::new();
+    }
+
+    // 根据虚拟页号, 找到页表中对应的pte
+    pub fn get_pte(&self, vpn: VirtPageNum) -> Option<PageTableEntry> {
+        self.find_pte(vpn).map(|pte| *pte)
+    }
+}
+
+
