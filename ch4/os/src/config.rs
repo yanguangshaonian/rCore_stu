@@ -10,6 +10,18 @@ pub const USER_STACK_SIZE: usize = 4096 * 2;  // 每个应用用户态的栈大�
 pub const KERNEL_STACK_SIZE: usize = 4096 * 2; // 每个应用的内核栈
 
 pub const TRAMPOLINE: usize = usize::MAX - PAGE_SIZE + 1;  // __alltraps对齐到了这里, (内核空间和用户空间这里虚拟地址都用这个)虚拟地址最高页 存放跳板, 跳板那一页, 被映射到 strampoline段(trap) 实际的物理地址, 即陷入时 cpu需要跳转的地址
-pub const TRAP_CONTEXT: usize = TRAMPOLINE - PAGE_SIZE;  // 用户 trap context开始的位置 在次高页
+pub const TRAP_CONTEXT: usize = TRAMPOLINE - PAGE_SIZE;  // 用户 trap context开始的位置 在 每个用户程序 它本身地址空间 的次高页
 
 pub use crate::board::*;
+
+
+
+/// 得到 "用户程序的内核栈" 的在 内核本身栈中的虚拟位置
+/// 这个在 次高页的下面的某个位置
+/// 每个用户除了分配 KERNEL_STACK_SIZE 大小外, 还额外 增加 一个PAGE_SIZE 放在比栈底要高的地址 用来隔离每个用户内核栈
+pub fn kernel_stack_position(app_id: usize) -> (usize, usize) {
+    let top = TRAMPOLINE - app_id * (KERNEL_STACK_SIZE + PAGE_SIZE);
+    // 栈底只需要 KERNEL_STACK_SIZE 即可,
+    let bottom = top - KERNEL_STACK_SIZE;
+    (bottom, top)
+}
