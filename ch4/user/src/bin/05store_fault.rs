@@ -5,12 +5,13 @@ use user_lib::*;
 
 #[no_mangle]
 fn main() -> i32 {
-    return 0;
-    // println!("\nload_fault APP running...\n");
-    // println!("Into Test load_fault, we will insert an invalid load operation...");
-    // println!("Kernel should kill this application!");
-    // unsafe {
-    //     let _i = read_volatile(null_mut::<u8>());
-    // }
-    // 0
+    println!("\nstore_fault APP running...\n");
+    // 在Test store_fault中，我们将插入一个无效的存储操作…
+    println!("Into Test store_fault, we will insert an invalid store operation...");
+    
+    println!("Kernel should kill this application!");
+    unsafe {
+        null_mut::<u8>().write_volatile(1);
+    }
+    0
 }

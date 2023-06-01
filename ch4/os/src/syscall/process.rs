@@ -20,7 +20,7 @@ pub fn sys_get_time() -> isize {
     get_time_ms() as isize
 }
 
-// 根据传入的 size 对当前堆进行扩容和缩小
+// 根据传入的 size 对当前堆进行扩容和缩小, 返回值为 失败 或者 申请的空间的起始位置
 pub fn sys_sbrk(size: i32) -> isize {
     if let Some(old_brk) = change_program_brk(size) {
         old_brk as isize

@@ -155,8 +155,8 @@ impl MapArea {
     // 当前段, 缩小到新的结束位置, 即把new_end后面的页, 都还给物理页帧管理器, 并取消映射(通过unmap_one方法即可)
     pub fn shrink_to(&mut self, page_table: &mut PageTable, new_end: VirtPageNum) {
         let tmp_vpn_range = VPNRange{
-            l: self.vpn_range.l,
-            r: new_end,
+            l: new_end,
+            r: self.vpn_range.r,
         };
         for vpn in tmp_vpn_range {
             self.unmap_one(page_table, vpn)

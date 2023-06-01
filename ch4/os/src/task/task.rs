@@ -1,6 +1,7 @@
 use crate::config::{kernel_stack_position, TRAP_CONTEXT};
 use crate::mm::address::{PhysPageNum, VirtAddr};
 use crate::mm::memory_set::{KERNEL_SPACE, MapPermission, MemorySet};
+use crate::println;
 use crate::task::context::{TaskContext};
 use crate::trap::{trap_handler, TrapContext};
 
@@ -117,7 +118,7 @@ impl TaskControlBlock {
             self.memory_set
                 .append_to(VirtAddr(self.heap_bottom), VirtAddr(new_brk as usize))
         };
-
+        println!("size: {}, old_break: {}", size, old_break);
         // 如果成功就把新的堆顶的地址, 复制到结构提上记录, 并把旧的堆顶返回
         if result {
             self.program_brk = new_brk as usize;
