@@ -23,8 +23,9 @@ pub struct TaskControlBlock {
     pub memory_set: MemorySet,  // tcb他自己的地址空间
     pub trap_cx_ppn: PhysPageNum,  // tcb访问 trap context所在的真实的物理页, 它对应逻辑页的次高页
     pub base_size: usize,  // 应用地址空间中从0x0开始到用户栈结束一共包含多少字节, 就是用户数据有多大
-    pub heap_bottom: usize,  // 堆底
-    pub program_brk: usize,
+    pub heap_bottom: usize,  // 堆的起始地址 这个一开始和base_size 是一样的
+    pub program_brk: usize,  // 这个一开始和base_size 是一样的, 表示进程当前的堆边界, 即堆的顶部地址, 它指向堆中最后一个已分配内存块的末尾, 下一个内存分配将从该地址开始
+    //   base_size(低地址) --- TRAP_CONTEXT(次高页) 的虚拟空间, 可以当做堆来使用
 }
 
 impl TaskControlBlock {
@@ -93,6 +94,37 @@ impl TaskControlBlock {
         //     trap_cx_ppn 用来保存 上方 trap控制块的 实际的物理页帧, 在用户空间中都被应设在了TRAP_CONTEXT相关的次高位置虚拟地址处, 在内核空间我们这保存一份实际的物理地址, 在内核空间读取这个通过恒等映射就得到任务的 trap context
         //     base_size 用户栈顶距离0x0的距离, 即用户应用已知的大小
         //
+    }
+
+    // 扩张/缩减, 当前应用的地址空间中的堆段, 指定字节的数据
+    pub fn change_program_brk(&mut self, size: i32) -> Option<usize> {
+        // 堆顶
+        let old_break = self.program_brk;
+        // 申请后新的堆顶
+        let new_brk = self.program_brk as isize + size as isize;
+
+        // 如果新的堆顶 小于 堆底 直接返回(防止过度释放)
+        if new_brk < self.heap_bottom as isize {
+            return None;
+        }
+
+        // 如果是小于0 说明需要释放,缩小堆的大小
+        // 传入两个参数 堆底虚拟地址, 和 新的堆顶地址
+        let result = if size < 0 {
+            self.memory_set
+                .shrink_to(VirtAddr(self.heap_bottom), VirtAddr(new_brk as usize))
+        } else {
+            self.memory_set
+                .append_to(VirtAddr(self.heap_bottom), VirtAddr(new_brk as usize))
+        };
+
+        // 如果成功就把新的堆顶的地址, 复制到结构提上记录, 并把旧的堆顶返回
+        if result {
+            self.program_brk = new_brk as usize;
+            Some(old_break)
+        } else {
+            None
+        }
     }
 }
 

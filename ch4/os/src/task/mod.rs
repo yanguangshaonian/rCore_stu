@@ -151,6 +151,13 @@ impl TaskManager {
         let inner = self.inner.exclusive_access();
         inner.tasks[inner.current_task_id].get_user_token()
     }
+
+    // 扩张/缩减, 当前应用的地址空间中的堆段, 指定字节的数据
+    pub fn change_current_program_brk(&self, size: i32) -> Option<usize> {
+        let mut inner = self.inner.exclusive_access();
+        let current_task_id = inner.current_task_id;
+        inner.tasks[current_task_id].change_program_brk(size)
+    }
 }
 
 
@@ -217,6 +224,10 @@ pub fn exit_current_and_run_next(){
     TASK_MANAGER.run_next_task();
 }
 
+// 扩张/缩减, 当前应用的地址空间中的堆段, 指定字节的数据
+pub fn change_program_brk(size: i32) -> Option<usize> {
+    TASK_MANAGER.change_current_program_brk(size)
+}
 
 // 得到当前运行任务的 trap context 的地址
 pub fn current_trap_cx() -> &'static mut TrapContext {
