@@ -9,7 +9,7 @@
     ld x\n, \n*8(sp)    # 从栈空间中加载寄存器 x_n 的值
 .endm
 
-.section .text        # 进入 .text 段
+.section .text.trampoline        # 进入 .text.trampoline 段
 .globl __alltraps     # 声明全局符号 __alltraps
 .globl __restore      # 声明全局符号 __restore
 .align 2               # 对齐到 2^2 = 4 字节

@@ -126,7 +126,7 @@ impl VirtAddr{
 // 把usize 转为 虚拟地址, 只保留39位
 impl From<usize> for VirtAddr {
     fn from(value: usize) -> Self {
-        Self(value & ((1 << PPN_WIDTH_SV39) - 1 ))
+        Self(value & ((1 << VA_WIDTH_SV39) - 1))
     }
 }
 

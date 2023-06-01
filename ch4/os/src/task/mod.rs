@@ -1,12 +1,14 @@
 use lazy_static::lazy_static;
+use alloc::vec::Vec;
 use crate::config::MAX_APP_NUM;
 use crate::sync::UPSafeCell;
 use crate::task::task::{TaskControlBlock, TaskStatus};
-use crate::loader::{get_num_app, init_app_cx};
+use crate::loader::{get_num_app, get_app_data};
 use crate::println;
 use crate::task::context::TaskContext;
 use crate::task::switch::__switch;
 use crate::timer::{get_time_ms, get_time_us};
+use crate::trap::TrapContext;
 
 mod context;
 mod switch;
@@ -57,6 +59,7 @@ impl TaskManager {
         // 不会走到这里了
         let mut unused = TaskContext::new();
 
+        println!("start run app");
         unsafe {
             __switch(&mut unused as *mut TaskContext, next_task_context_ptr)
         }
@@ -136,12 +139,24 @@ impl TaskManager {
         }
         None
     }
+
+    // 得到当前正在执行用户应用的 trap context
+    pub fn get_current_trap_cx(&self) -> &'static mut TrapContext {
+        let inner = self.inner.exclusive_access();
+        inner.tasks[inner.current_task_id].get_trap_cx()
+    }
+
+    // 得到当前正在只用的用户应用的 页表
+    pub fn get_current_token(&self) -> usize {
+        let inner = self.inner.exclusive_access();
+        inner.tasks[inner.current_task_id].get_user_token()
+    }
 }
 
 
 // 不公开的结构体, 有一个MAX_APP_NUM大小的数组, 用来保存TCB, 和当前任务的的TCB的下标
 struct TaskManagerInner {
-    tasks: [TaskControlBlock; MAX_APP_NUM],
+    tasks: Vec<TaskControlBlock>,
     current_task_id: usize,
     stop_clock_time: usize,  // 记录最近一次停表时间
 }
@@ -157,47 +172,29 @@ impl TaskManagerInner {
     }
 }
 
-lazy_static!{
+lazy_static! {
     pub static ref TASK_MANAGER: TaskManager = {
-        // 得到app的总数
+        println!("init TASK_MANAGER");
         let num_app = get_num_app();
+        println!("num_app = {}", num_app);
+        let mut tasks: Vec<TaskControlBlock> = Vec::new();
 
-        // 初始化内核中的任务列表
-        let mut tasks = [
-            TaskControlBlock {
-                task_cx: TaskContext::new(),
-                // UnInit 这个tcb 还没用户应用填充加载
-                task_status: TaskStatus::UnInit,
-                kernel_time: 0,
-                user_time: 0,
-            };
-            MAX_APP_NUM
-        ];
-
-        // 初始化用户的应用对应的 TCB
-        for app_idx in 0..num_app {
-            // 初始化用户应用的内核栈
-            let kernel_app_stack_ptr = init_app_cx(app_idx);
-
-            // 从 初始内核栈的栈顶(保存 trap_context的位置) 创建 任务context
-            let task_context = TaskContext::from(kernel_app_stack_ptr);
-
-            // 把内核栈的信息保存到 TCB中
-            tasks[app_idx].task_cx = task_context;
-
-            // 初始为 准备好的状态
-            tasks[app_idx].task_status = TaskStatus::Ready
-        };
-
-        TaskManager {  // 直接返回即可, 所有字段都是sync的, 那这个结构体也是sync
+        for i in 0..num_app {
+            // 得到elf 的二进制数据
+            let app_elf_data = get_app_data(i);
+            // 根据二进制数据创建 TCB
+            let tcb = TaskControlBlock::from(app_elf_data, i);
+            tasks.push(tcb);
+        }
+        TaskManager {
             num_app,
             inner: unsafe {
                 UPSafeCell::new(TaskManagerInner {
                     tasks,
-                    current_task_id: 0,
-                    stop_clock_time: 0
+                    stop_clock_time: 0,
+                    current_task_id: 0,  // 从第0个启动
                 })
-            }
+            },
         }
     };
 }
@@ -218,4 +215,10 @@ pub fn suspend_current_and_run_next(){
 pub fn exit_current_and_run_next(){
     TASK_MANAGER.mark_current_exit();
     TASK_MANAGER.run_next_task();
+}
+
+
+// 得到当前运行任务的 trap context 的地址
+pub fn current_trap_cx() -> &'static mut TrapContext {
+    TASK_MANAGER.get_current_trap_cx()
 }

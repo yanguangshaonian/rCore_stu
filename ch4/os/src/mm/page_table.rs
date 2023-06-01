@@ -1,8 +1,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use bitflags::*;
+use crate::config::TRAMPOLINE;
 use crate::mm::address::{PhysPageNum, VirtAddr, VirtPageNum};
 use crate::mm::frame_allocator::{frame_alloc, FrameTracker};
+use crate::println;
+use crate::task::TASK_MANAGER;
 
 
 bitflags! {
@@ -155,6 +158,9 @@ impl PageTable {
     pub fn map(&mut self, vpn: VirtPageNum, ppn: PhysPageNum, flags: PTEFlags) {
         // 查找vpn 没有中间节点就创建出来
         let pte = self.find_pte_create(vpn).unwrap();
+        // let a = self.get_pte(vpn).unwrap().ppn().0;
+        println!("is_valid: {}", pte.is_valid());
+        println!("vpn: {:?} pte.ppn:{}", vpn.0, pte.ppn().0);
         assert!(!pte.is_valid(), "vpn {:?} is mapped before mapping", vpn.0);
         *pte = PageTableEntry::from(ppn, flags | PTEFlags::V);
     }

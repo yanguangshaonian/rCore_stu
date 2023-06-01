@@ -40,4 +40,5 @@ __switch:
     # restore kernel stack of next task
     ld sp, 8(a1)  # 从下一个任务的上下文中加载内核栈栈顶的值
     # 阶段 [4]
+__switch_ret:
     ret  # 返回到下一个任务的执行点
