@@ -12,7 +12,6 @@ use crate::println;
 
 /// 根据syscall_id 进行分发
 pub fn syscall(syscall_id: usize, args: [usize; 3]) -> isize {
-    println!("syscall_id......{} {:?}", syscall_id, args);
 
     match syscall_id {
         SYSCALL_WRITE => sys_write(args[0], args[1] as *const u8, args[2]),

@@ -106,13 +106,13 @@ pub fn frame_allocator_test() {
     let mut v: Vec<FrameTracker> = Vec::new();
     for i in 0..5 {
         let frame = frame_alloc().unwrap();
-        println!("{:?}", frame.ppn.0);
+        println!("frame_allocator_test {:?}", frame.ppn.0);
         v.push(frame);
     }
     v.clear();
     for i in 0..5 {
         let frame = frame_alloc().unwrap();
-        println!("{:?}", frame.ppn.0);
+        println!("frame_allocator_test {:?}", frame.ppn.0);
         v.push(frame);
     }
     drop(v);

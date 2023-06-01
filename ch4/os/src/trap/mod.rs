@@ -32,7 +32,6 @@ pub fn enable_timer_interrupt() {
 #[no_mangle]
 pub fn trap_handler() -> ! {
     // 已经进入内核, 如果再发生中断我们进行的设置, 目前是直接跳转到一个引发panic 的函数
-    println!("trap_handler......");
     set_kernel_trap_entry();
 
     // 进入到了内核态, 需要把之前的用户消耗时间统计在用户时间上
@@ -40,9 +39,9 @@ pub fn trap_handler() -> ! {
 
     // 得到当前用户应用 的 trap context, 需要调用一个函数, 因为用户应用的trap context 不再内核空间, 他是在用户空间的次高地址
     let cx = TASK_MANAGER.get_current_trap_cx();
+
     let scause = scause::read(); // trap 发生的原因
     let stval = stval::read(); // trap的附加信息
-    println!("trap_handler......1");
     // 根据发生的原因判断是那种类别
     match scause.cause() {
         // 用户态发出的系统调用
@@ -108,9 +107,6 @@ pub fn trap_return() -> ! {
     // TRAMPOLINE + (__restore - __alltraps), 得到的就是用户空间中 虚拟地址跳板的位置, 增加一个 (__alltraps低地址 到 __restore高地址的偏移值), 就得到了 strampoline ->  __restore 的虚拟地址
     let restore_va = __restore as usize - __alltraps as usize + TRAMPOLINE;
 
-    println!("restore_va: {:?}", restore_va);
-    println!("trap_cx_ptr :{:?}", trap_cx_ptr);
-    println!("user_satp :{:?}", user_satp);
 
     unsafe {
         asm!(
@@ -129,7 +125,6 @@ fn set_kernel_trap_entry() {
     // 设置内核法中 trap 的处理
     // 当前我们直接panic
     unsafe {
-        println!("set_kernel_trap_entry");
         stvec::write(trap_from_kernel as usize, TrapMode::Direct);
     }
 }
@@ -137,7 +132,6 @@ fn set_kernel_trap_entry() {
 fn set_user_trap_entry() {
     // 设置 用户态的中断处理函数, 为我们的跳板, 这个跳板在用户空间的虚拟地址最高页, 虚拟地址最高页被映射在了十几物理内存的trap 处理函数所在的段执行__alltraps
     unsafe {
-        println!("set_user_trap_entry");
         stvec::write(TRAMPOLINE as usize, TrapMode::Direct);
     }
 }

@@ -158,9 +158,6 @@ impl PageTable {
     pub fn map(&mut self, vpn: VirtPageNum, ppn: PhysPageNum, flags: PTEFlags) {
         // 查找vpn 没有中间节点就创建出来
         let pte = self.find_pte_create(vpn).unwrap();
-        // let a = self.get_pte(vpn).unwrap().ppn().0;
-        println!("is_valid: {}", pte.is_valid());
-        println!("vpn: {:?} pte.ppn:{}", vpn.0, pte.ppn().0);
         assert!(!pte.is_valid(), "vpn {:?} is mapped before mapping", vpn.0);
         *pte = PageTableEntry::from(ppn, flags | PTEFlags::V);
     }
@@ -176,6 +173,46 @@ impl PageTable {
     pub fn get_pte(&self, vpn: VirtPageNum) -> Option<PageTableEntry> {
         self.find_pte(vpn).map(|pte| *pte)
     }
+}
+
+// 根据token得到用户应用的页表, 并根据ptr 和len 在页表中找到指定的数据
+pub fn translated_byte_buffer(token: usize, ptr: *const u8, len: usize) -> Vec<&'static mut [u8]> {
+    // 根据寄存器token, 得到用户页表
+    let page_table = PageTable::from_token(token);
+
+    // 用户空间指定数据 的 逻辑起始位置
+    let mut start = ptr as usize;
+    // 用户空间指定数据的 逻辑结束位置
+    let end = start + len;
+
+    // 循环 逻辑的起始和结束位置, 根据页表,在物理页中寻找数据
+    // 可能 start 和end 跨了很多页, 需要找到每一页并偏移
+    let mut v = Vec::new();
+    while start < end {
+        // 逻辑起始位置对应实际的物理页帧
+        let start_va = VirtAddr::from(start);
+        let mut vpn = start_va.floor();
+        let ppn = page_table.get_pte(vpn).unwrap().ppn();
+
+        // 当前start页 的结束页 就是下一个逻辑页 start+1 的位置
+        vpn = (vpn.0+1).into();
+        let mut end_va: VirtAddr = vpn.into();
+
+        // 找到 比较小的结束位置
+        end_va = end_va.min(VirtAddr::from(end));
+
+        // 如果 不是最后一页, 就找到当前物理页的所有4096字节 进行拷贝
+        if end_va.page_offset() == 0 {
+            v.push(&mut ppn.get_bytes_array()[start_va.page_offset()..]);
+        } else {
+            // 如果是最后一页 就 拷贝到最后的位置
+            v.push(&mut ppn.get_bytes_array()[start_va.page_offset()..end_va.page_offset()]);
+        }
+
+        // 状态转移, 循环 拷贝下一个虚拟逻辑页
+        start = end_va.into();
+    }
+    v
 }
 
 
