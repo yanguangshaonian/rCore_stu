@@ -5,7 +5,6 @@ use crate::config::TRAMPOLINE;
 use crate::mm::address::{PhysPageNum, VirtAddr, VirtPageNum};
 use crate::mm::frame_allocator::{frame_alloc, FrameTracker};
 use crate::println;
-use crate::task::TASK_MANAGER;
 
 
 bitflags! {
