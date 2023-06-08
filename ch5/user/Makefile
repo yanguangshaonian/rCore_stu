@@ -25,4 +25,4 @@ build: build_elf
 
 
 clean:
-	rm -rf ./target*
+	#rm -rf ./target*
