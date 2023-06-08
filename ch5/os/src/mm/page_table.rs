@@ -1,8 +1,9 @@
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use bitflags::*;
 use crate::config::TRAMPOLINE;
-use crate::mm::address::{PhysPageNum, VirtAddr, VirtPageNum};
+use crate::mm::address::{PhysAddr, PhysPageNum, VirtAddr, VirtPageNum};
 use crate::mm::frame_allocator::{frame_alloc, FrameTracker};
 use crate::println;
 
@@ -172,6 +173,28 @@ impl PageTable {
     pub fn get_pte(&self, vpn: VirtPageNum) -> Option<PageTableEntry> {
         self.find_pte(vpn).map(|pte| *pte)
     }
+
+    // 根据虚拟地址, 找到页表中对应的地址
+    pub fn get_pa(&self, va:VirtAddr) -> Option<PhysAddr>{
+        // vp对应的vpn
+        let vpn = va.floor();
+
+        // 找到对应vpn对应的pte
+        if let Some(pte) = self.get_pte(vpn) {
+            // 从pte找到 真实的物理页帧
+            let ppn = pte.ppn();
+
+            // 得到ppn的地址
+            let pa: PhysAddr = ppn.into();
+            let pa_usize: usize = pa.into();
+
+            // 虚拟地址对应的页内偏移
+            let va_offset = va.page_offset();
+            Some((pa_usize+va_offset).into())
+        } else {
+            None
+        }
+    }
 }
 
 // 根据token得到用户应用的页表, 并根据ptr 和len 在页表中找到指定的数据
@@ -213,5 +236,38 @@ pub fn translated_byte_buffer(token: usize, ptr: *const u8, len: usize) -> Vec<&
     }
     v
 }
+
+// 根据token, 转换指定 虚拟地址空间中的指针ptr 为 指定 物理页帧内真实地址的 引用 &T
+pub fn translated_refmut<T>(token: usize, ptr: *mut T) -> &'static mut T {
+    let page_table = PageTable::from_token(token);
+    let va = ptr as usize;
+
+    page_table
+        .get_pa(VirtAddr::from(va))
+        .unwrap()
+        .get_mut()
+}
+
+// 从token中映射虚拟地址页表, 并根据 虚拟地址ptr 逐个累加地址, 在物理页帧真实地址获得ptr后面的每个字符, 遇到 0 截止
+pub fn translated_str(token: usize, ptr: *const u8) -> String {
+    let page_table = PageTable::from_token(token);
+    let mut string = String::new();
+    let mut va = ptr as usize;
+    loop {
+        let ch: u8 = *(page_table
+            .get_pa(VirtAddr::from(va))
+            .unwrap()
+            .get_mut()
+        );
+        if ch == 0 {
+            break;
+        } else {
+            string.push(ch as char);
+            va += 1;
+        }
+    }
+    string
+}
+
 
 

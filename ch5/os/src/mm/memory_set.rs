@@ -74,6 +74,15 @@ impl MapArea {
             map_perm,
         }
     }
+    // 根据当前逻辑段的信息, 创建另一个一样的逻辑段
+    pub fn from_another(another: &Self) -> Self {
+        Self {
+            vpn_range: VPNRange{l:another.vpn_range.l, r:another.vpn_range.r},
+            data_frames: BTreeMap::new(),
+            map_type: another.map_type,
+            map_perm: another.map_perm,
+        }
+    }
 }
 
 impl MapArea {
@@ -460,4 +469,35 @@ impl MemorySet {
             false
         }
     }
+
+    // clone 当前的 地址空间 并返回一个新的, 注意虽然地址空间是相同的, 但是 他们的物理地址并不相同
+    pub fn from_existed_user(user_space: &Self) -> Self {
+        // 一个空的地址空间
+        let mut memory_set = Self::new();
+        // 映射跳板
+        memory_set.map_trampoline();
+
+        // copy data sections/trap_context/user_stack
+        // 拷贝数据
+        for area in user_space.areas.iter() {
+            // 根据 当前逻辑段的信息, 创建一个新的数据段
+            let new_area = MapArea::from_another(area);
+
+            // 把逻辑段信息 添加到当前地址空间(顺便也映射ppn)
+            memory_set.push(new_area, None);
+
+            // copy data from another space
+            // 把 当前逻辑段从开始到结束, ppn的数据, copy 到 新的 ppn
+            for vpn in area.vpn_range {
+                let src_ppn = user_space.page_table.get_pte(vpn).unwrap().ppn();
+                let dst_ppn = memory_set.page_table.get_pte(vpn).unwrap().ppn();
+                dst_ppn
+                    .get_bytes_array()
+                    .copy_from_slice(src_ppn.get_bytes_array());
+            }
+        }
+        memory_set
+    }
+
+
 }

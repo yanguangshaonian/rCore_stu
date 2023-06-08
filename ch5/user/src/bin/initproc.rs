@@ -6,6 +6,7 @@ use user_lib::{println, wait};
 
 #[no_mangle]
 fn main() -> i32 {
+    println!("1");
     if sys_fork() == 0 {
         // 注意需要手动添加\0 转为 c_str
         sys_exec("user_shell\0");

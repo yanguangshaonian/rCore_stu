@@ -122,6 +122,100 @@ impl TaskControlBlock {
         //     base_size 用户栈顶距离0x0的距离, 即用户应用已知的大小
         //
     }
+    
+    // 从当前进程copy 一个子进程, 他和父进程有相同的地址空间, 但是它拥有自己的内核栈 用来存放 trap_context
+    // 子进程后续运行会 条入到 trap_return
+    pub fn fork(self: &Arc<Self>) -> Arc<Self> {
+        // ---- 当前进程的内容
+        let mut parent_inner = self.inner_exclusive_access();
+
+        // 根据当前地址空间, copy 当前进程地址空间的数据到 一个新的地址空间
+        let memory_set = MemorySet::from_existed_user(&parent_inner.memory_set);
+
+        // 找到新的进程地址空间中 TRAP_CONTEXT 的物理页
+        let trap_cx_ppn = memory_set
+            .page_table
+            .get_pte(VirtAddr::from(TRAP_CONTEXT).into())
+            .unwrap()
+            .ppn();
+
+        // 分配一个pid
+        let pid_handle = pid_alloc();
+        // 根据pid 分配一个 子进程自己的内核栈
+        let kernel_stack = KernelStack::from(&pid_handle);
+
+        // 创建tcb
+        let kernel_stack_top = kernel_stack.get_top();
+        let task_control_block = Arc::new(TaskControlBlock {
+            pid: pid_handle,
+            kernel_stack,
+            inner: unsafe {
+                UPSafeCell::new(TaskControlBlockInner {
+                    user_time: 0,
+                    kernel_time: 0,
+                    trap_cx_ppn,
+                    base_size: parent_inner.base_size,
+                    task_cx: TaskContext::goto_trap_return(kernel_stack_top),
+                    task_status: TaskStatus::Ready,
+                    memory_set,
+                    parent: Some(Arc::downgrade(self)),  // 将父进程的弱引用计数 放到子进程的进程控制块中
+                    children: Vec::new(),
+                    exit_code: 0,
+                    heap_bottom: 0,
+                    program_brk: 0,
+                })
+            },
+        });
+
+
+        // add child
+        // 添加子进程信息 到父进程中
+        parent_inner.children.push(task_control_block.clone());
+
+        // 得到 tcb 当中 trap context 的可变引用, 上面复制时还是复制的父进程的
+        // 现在修改其栈顶为我们新创建的 子进程自己的栈顶, 其他字段则是完全和父进程一样
+        let trap_cx = task_control_block.inner_exclusive_access().get_trap_cx();
+        trap_cx.kernel_sp = kernel_stack_top;
+
+        // return
+        task_control_block
+        // ---- release parent PCB automatically
+        // **** release children PCB automatically
+    }
+    // TCB 加载一个新的应用, 从新的elf的 代码和数据替换 原有的旧的 应用地址空间的内容, 并开始执行
+    // pid 和 kernel_stack 不变
+    // 也不需要修改任务上下文环境, 因为只有被暂停的应用才需要再内核中保留一个任务上下文, 修改trap context 即可因
+    pub fn exec(&self, elf_data: &[u8]) {
+        // memory_set with elf program headers/trampoline/trap context/user stack
+        // 根据 elf data 创建一个地址空间
+        let (memory_set, user_sp, entry_point) = MemorySet::from_elf(elf_data);
+        let trap_cx_ppn = memory_set
+            .page_table
+            .get_pte(VirtAddr::from(TRAP_CONTEXT).into())
+            .unwrap()
+            .ppn();
+
+        // **** access inner exclusively
+        let mut inner = self.inner_exclusive_access();
+        // substitute memory_set
+        // 原有地址空间生命周期结束, 全部被回收
+        inner.memory_set = memory_set;
+        // 更新trap ppn
+        inner.trap_cx_ppn = trap_cx_ppn;
+        // 更新应用大小
+        inner.base_size = user_sp;
+        // 得到trap context 真实内存的指针
+        let trap_cx = inner.get_trap_cx();
+        *trap_cx = TrapContext::from(
+            entry_point,
+            user_sp,
+            KERNEL_SPACE.exclusive_access().token(),
+            self.kernel_stack.get_top(),
+            trap_handler as usize,
+        );
+        // 作用域结束 释放inner
+        // **** release inner automatically
+    }
 }
 
 impl TaskControlBlockInner{

@@ -57,7 +57,7 @@ pub fn rust_main(){
     timer::set_next_trigger();  // 在进入用户态之前, 设置一个时钟中断, 防止第一个用户任务死循环
     loader::list_apps();
     task::add_initproc();
-    // task::run_tasks();
+    task::run_tasks();
 
     panic!("Disable run here")
 }
