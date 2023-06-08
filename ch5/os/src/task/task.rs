@@ -1,29 +1,44 @@
+use alloc::sync::{Arc, Weak};
+use alloc::vec::Vec;
+use core::cell::RefMut;
 use crate::config::{TRAP_CONTEXT};
 use crate::mm::address::{PhysPageNum, VirtAddr};
 use crate::mm::memory_set::{KERNEL_SPACE, MapPermission, MemorySet};
 use crate::println;
+use crate::sync::UPSafeCell;
 use crate::task::context::{TaskContext};
-use crate::task::pid::kernel_stack_position;
+use crate::task::pid::{kernel_stack_position, KernelStack, pid_alloc, PidHandle};
 use crate::trap::{trap_handler, TrapContext};
 
 // TCB的字段, 用来保存任务的状态
 #[derive(Copy, Clone, PartialEq)]
 pub enum TaskStatus {
-    UnInit,  // 未初始化
-    Ready,  // 准备运行
-    Running,  // 正在运行
-    Exited,  // 已退出
+    Ready,
+    Running,
+    Zombie,
 }
 
-
-// 一个任务的主体, 用来保存或者控制一个任务所有需要的东西
+// 把 ch4 的TaskManagerInner 和 TaskControlBlock 整合为 TaskControlBlock, 现在被 TaskManager 关联和管理
+// 在内核中, 它等价与一个进程
 pub struct TaskControlBlock {
+    // 初始化后不再变化的元数据
+    pub pid: PidHandle,
+    pub kernel_stack: KernelStack,
+
+    // 初始化后 需要变化的元数据
+    inner: UPSafeCell<TaskControlBlockInner>,
+}
+
+pub struct TaskControlBlockInner {
     pub user_time: usize,  // 用户态程序用的时间
     pub kernel_time: usize,  // 内核态程序所用的时间
-    pub task_status: TaskStatus,
-    pub task_cx: TaskContext,
-    pub memory_set: MemorySet,  // tcb他自己的地址空间
     pub trap_cx_ppn: PhysPageNum,  // tcb访问 trap context所在的真实的物理页, 它对应逻辑页的次高页
+    pub task_cx: TaskContext,
+    pub task_status: TaskStatus,
+    pub memory_set: MemorySet,  // tcb他自己的地址空间
+    pub parent: Option<Weak<TaskControlBlock>>,  // 不包含父进程引用计数的弱指针
+    pub children: Vec<Arc<TaskControlBlock>>,  // 所有的子进程 arc智能指针, 只有引用计数为0的时候, 绑定的各类资源才能回收
+    pub exit_code: i32,  // 该进程退出时的 退出码
     pub base_size: usize,  // 应用地址空间中从0x0开始到用户栈结束一共包含多少字节, 就是用户数据有多大
     pub heap_bottom: usize,  // 堆的起始地址 这个一开始和base_size 是一样的
     pub program_brk: usize,  // 这个一开始和base_size 是一样的, 表示进程当前的堆边界, 即堆的顶部地址, 它指向堆中最后一个已分配内存块的末尾, 下一个内存分配将从该地址开始
@@ -31,11 +46,21 @@ pub struct TaskControlBlock {
 }
 
 impl TaskControlBlock {
-    pub fn from(elf_data: &[u8], app_id: usize) -> Self {
+    // 得到具有内部可变性的字段
+    pub fn inner_exclusive_access(&self) -> RefMut<'_, TaskControlBlockInner> {
+        self.inner.exclusive_access()
+    }
+    pub fn get_pid(&self) -> usize {
+        self.pid.0
+    }
+}
+
+impl TaskControlBlock {
+    // 根据 elf data 新建一个 TCB, 这个只在初始化 INITPROC 时候用
+    pub fn from(elf_data: &[u8]) -> Self {
         // memory_set with elf program headers/trampoline/trap context/user stack
         // 返回 内存空间, 用户栈的栈底和当前栈顶, 和入口地址
         let (memory_set, user_sp, entry_point) = MemorySet::from_elf(elf_data);
-
         // 在当前的地址空间中, 找到 trap_context 逻辑页 所在的真实物理页, 他逻辑地址在次高页, 真实物理地址是我们在 from_elf 申请映射的未知地址
         // 这个真实的物理地址, 我们后续再陷入的时候会用到, 进行强写数据
         let trap_cx_ppn = memory_set
@@ -44,38 +69,38 @@ impl TaskControlBlock {
             .unwrap()
             .ppn();  // pte 内的ppn, 得到实际 虚拟内存次高页 所在的物理页号
 
-        // 初始化任务状态
-        let task_status = TaskStatus::Ready;
-        // map a kernel-stack in kernel space
-        // 根据 app_id 创建受保护的用户的任务内核栈, 并得到栈的起始地址和结束地址, 这个在次高页的下面的 某个位置
-        // kernel_stack_bottom = kernel_stack_top - PAGESIZE * 2
-        // kernel_stack_top 是当前栈的栈顶, 同时也是现在没有push操作也是栈底
-        // 这里都是虚拟地址
-        let (kernel_stack_bottom, kernel_stack_top) = kernel_stack_position(app_id);
+        // 从全局pid分配器, 得到一个pid
+        let pid_handle = pid_alloc();
 
-        // 把用户的内核栈逻辑段, 映射并创建出来实际的物理页帧, 到内核地址空间, 供内核态可以进行寻址找到用户应用的内核栈,
-        // 这里使用虚拟映射  而不是恒等映射, 是因为需要动态调整?
-        // 这个只有在内核会用到
-        KERNEL_SPACE.exclusive_access().insert_framed_area(
-            kernel_stack_bottom.into(),
-            kernel_stack_top.into(),
-            MapPermission::R | MapPermission::W,
-        );
+        // 根据pid, 得到内核栈并得到高地址(栈底)
+        let kernel_stack = KernelStack::from(&pid_handle);
+        let kernel_stack_top = kernel_stack.get_top();
+
         // 构建 任务控制块
         let task_control_block = Self {
-            user_time: 0,
-            kernel_time: 0,
-            task_status,
-            task_cx: TaskContext::goto_trap_return(kernel_stack_top),  // 根据内核栈构造任务切换上下文, 并把 switch任务切换的 ra 设置为 trap_return的函数地址
-            memory_set,  // 新增, 当前任务的地址空间
-            trap_cx_ppn,  // 新增  逻辑次高页的trap context, 对应的这个是真实的物理页, 我们这里保存一份, 省的在memory_set 里面查找了
-            base_size: user_sp,  // 用户栈顶以下 是代码中的各种逻辑段+栈段, 应用地址空间中从0x0开始到用户栈结束一共包含多少字节, 所以大小就是截止到user_sp
-            heap_bottom: user_sp,  //
-            program_brk: user_sp,  //
+            pid: pid_handle,
+            kernel_stack: kernel_stack,
+            inner: unsafe {
+                UPSafeCell::new(TaskControlBlockInner{
+                    user_time: 0,
+                    kernel_time: 0,
+                    task_status:TaskStatus::Ready,
+                    task_cx: TaskContext::goto_trap_return(kernel_stack_top),  // 根据内核栈构造任务切换上下文, 并把 switch任务切换的 ra 设置为 trap_return的函数地址
+                    memory_set,  // 新增, 当前任务的地址空间
+                    parent: None,
+                    children: Vec::new(),
+                    trap_cx_ppn,  // 新增  逻辑次高页的trap context, 对应的这个是真实的物理页, 我们这里保存一份, 省的在memory_set 里面查找了
+                    base_size: user_sp,  // 用户栈顶以下 是代码中的各种逻辑段+栈段, 应用地址空间中从0x0开始到用户栈结束一共包含多少字节, 所以大小就是截止到user_sp
+                    heap_bottom: user_sp,  //
+                    program_brk: user_sp,  //
+                    exit_code: 0,
+                })
+            }
         };
+
         // prepare TrapContext in user space
         // 根据 trap_cx_ppn 构建 陷入 trap context 的结构体
-        let trap_cx = task_control_block.get_trap_cx();  // 根据trap_cx_ppn得到真实的物理页的 trap context的地址
+        let trap_cx = task_control_block.inner_exclusive_access().get_trap_cx();  // 根据trap_cx_ppn得到真实的物理页的 trap context的地址
         *trap_cx = TrapContext::from(  // 对 tcb 的 TrapContext 的物理页进行 修改,
            entry_point,  // 在陷入完成后, 准备返回用户态执行的, 用户代码入口地址
            user_sp,  // 用户栈, 这个栈的地址是虚拟地址
@@ -96,6 +121,17 @@ impl TaskControlBlock {
         //     trap_cx_ppn 用来保存 上方 trap控制块的 实际的物理页帧, 在用户空间中都被应设在了TRAP_CONTEXT相关的次高位置虚拟地址处, 在内核空间我们这保存一份实际的物理地址, 在内核空间读取这个通过恒等映射就得到任务的 trap context
         //     base_size 用户栈顶距离0x0的距离, 即用户应用已知的大小
         //
+    }
+}
+
+impl TaskControlBlockInner{
+    // 根据 trap context 的实际的物理地址, 强转为 TrapContext 结构体
+    pub fn get_trap_cx(&self) -> &'static mut TrapContext {
+        self.trap_cx_ppn.get_mut()
+    }
+
+    pub fn get_user_token(&self) -> usize {
+        self.memory_set.token()
     }
 
     // 扩张/缩减, 当前应用的地址空间中的堆段, 指定字节的数据
@@ -127,16 +163,5 @@ impl TaskControlBlock {
         } else {
             None
         }
-    }
-}
-
-impl TaskControlBlock {
-    // 根据 trap context 的实际的物理地址, 强转为 TrapContext 结构体
-    pub fn get_trap_cx(&self) -> &'static mut TrapContext {
-        self.trap_cx_ppn.get_mut()
-    }
-    
-    pub fn get_user_token(&self) -> usize {
-        self.memory_set.token()
     }
 }

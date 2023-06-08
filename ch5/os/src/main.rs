@@ -50,13 +50,14 @@ pub fn rust_main(){
 
     // 初始化动态内存分配器, 使我们能在内核中使用动态大小数据类型
     mm::init();
-    use loader;
-    println!("{:?}", loader::get_app_data_by_name("00power_3"));
 
-    // trap::init();
-    // trap::enable_timer_interrupt();  // 允许定时器中断
-    // timer::set_next_trigger();  // 在进入用户态之前, 设置一个时钟中断, 防止第一个用户任务死循环
-    // task::run_first_task();
+
+    trap::init();
+    trap::enable_timer_interrupt();  // 允许定时器中断
+    timer::set_next_trigger();  // 在进入用户态之前, 设置一个时钟中断, 防止第一个用户任务死循环
+    loader::list_apps();
+    task::add_initproc();
+    // task::run_tasks();
 
     panic!("Disable run here")
 }

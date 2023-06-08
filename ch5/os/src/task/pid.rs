@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
 use lazy_static::lazy_static;
 use crate::config::{KERNEL_STACK_SIZE, PAGE_SIZE, TRAMPOLINE};
+use crate::mm::address::VirtAddr;
 use crate::mm::memory_set::{KERNEL_SPACE, MapPermission};
 use crate::sync::UPSafeCell;
 
@@ -15,6 +16,11 @@ lazy_static! {
     pub static ref PID_ALLOCATOR: UPSafeCell<PidAllocator> =
         unsafe { UPSafeCell::new(PidAllocator::new()) };
 }
+
+pub fn pid_alloc() -> PidHandle {
+    PID_ALLOCATOR.exclusive_access().alloc()
+}
+
 
 impl PidAllocator {
     pub fn new() -> Self {
@@ -105,7 +111,15 @@ impl KernelStack {
     pub fn from(pid_handle: &PidHandle) -> Self {
         let pid = pid_handle.0;
 
+        // 根据 pid 创建受保护的用户的任务内核栈, 并得到栈的起始地址和结束地址, 这个在次高页的下面的 某个位置
+        // kernel_stack_bottom = kernel_stack_top - PAGESIZE * 2
+        // kernel_stack_top 是当前栈的栈顶, 同时也是现在没有push操作也是栈底
+        // 这里都是虚拟地址
         let (kernel_stack_bottom, kernel_stack_top) = kernel_stack_position(pid);
+
+        // 把用户的内核栈逻辑段, 映射并创建出来实际的物理页帧, 到内核地址空间, 供内核态可以进行寻址找到用户应用的内核栈,
+        // 这里使用虚拟映射  而不是恒等映射, 是因为需要动态调整?
+        // 这个只有在内核会用到
         KERNEL_SPACE
             .exclusive_access()
             .insert_framed_area(
@@ -114,6 +128,19 @@ impl KernelStack {
                 MapPermission::R | MapPermission::W,
             );
         KernelStack { pid: pid_handle.0 }
+    }
+}
+
+
+// 当kernel stack 生命周期结束, 对应 new 出来的一个 应用内核栈 逻辑段也随之删除
+// 注意! 一般这个是在 wait_pid 内用的, 用于父进程回收子进程资源时, 子进程内的字段根据RAII执行
+impl Drop for KernelStack {
+    fn drop(&mut self) {
+        let (kernel_stack_bottom, _) = kernel_stack_position(self.pid);
+        let kernel_stack_bottom_va: VirtAddr = kernel_stack_bottom.into();
+        KERNEL_SPACE
+            .exclusive_access()
+            .remove_area_with_start_vpn(kernel_stack_bottom_va.into());
     }
 }
 

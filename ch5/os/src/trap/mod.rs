@@ -8,8 +8,10 @@ pub use context::TrapContext;
 use crate::config::{TRAMPOLINE, TRAP_CONTEXT};
 use crate::println;
 use crate::syscall::syscall;
-use crate::task::{exit_current_and_run_next, suspend_current_and_run_next, TASK_MANAGER};
+use crate::task::{exit_current_and_run_next, suspend_current_and_run_next};
 use crate::timer::set_next_trigger;
+use crate::task::manager::TASK_MANAGER;
+use crate::task::processor::{current_trap_cx, current_user_token};
 
 
 
@@ -35,10 +37,10 @@ pub fn trap_handler() -> ! {
     set_kernel_trap_entry();
 
     // 进入到了内核态, 需要把之前的用户消耗时间统计在用户时间上
-    TASK_MANAGER.kernel_time_start();
+    // TASK_MANAGER.kernel_time_start();
 
     // 得到当前用户应用 的 trap context, 需要调用一个函数, 因为用户应用的trap context 不再内核空间, 他是在用户空间的次高地址
-    let cx = TASK_MANAGER.get_current_trap_cx();
+    let cx = current_trap_cx();
 
     let scause = scause::read(); // trap 发生的原因
     let stval = stval::read(); // trap的附加信息
@@ -55,12 +57,12 @@ pub fn trap_handler() -> ! {
         | Trap::Exception(Exception::LoadFault)
         | Trap::Exception(Exception::LoadPageFault)  => {
             println!("[kernel] PageFault in application, kernel killed it.");
-            exit_current_and_run_next();
+            exit_current_and_run_next(-2);
         }
         // 非法指令
         Trap::Exception(Exception::IllegalInstruction) => {
             println!("[kernel] IllegalInstruction in application, kernel killed it.");
-            exit_current_and_run_next();
+            exit_current_and_run_next(-3);
         }
         Trap::Interrupt(Interrupt::SupervisorTimer) => {
             // 发生时钟中断之后, 继续设置下一个时钟中断的发起时间
@@ -78,7 +80,7 @@ pub fn trap_handler() -> ! {
         }
     }
     // 即将进入用户态, 把内核使用的时间统计在内核时间上
-    TASK_MANAGER.user_time_start();
+    // TASK_MANAGER.user_time_start();
     trap_return()
 }
 
@@ -99,7 +101,7 @@ pub fn trap_return() -> ! {
     set_user_trap_entry();
 
     let trap_cx_ptr = TRAP_CONTEXT;        // 用户空间虚拟地址的次高页, 保存了trap context, 在返回用户空间的时候, 需要恢复trap context中保存的寄存器信息
-    let user_satp = TASK_MANAGER.get_current_token();  // 当前用户应用的 页表所在的地址  需要在trap.S中, 等下恢复完寄存器之后 修改的用户应用自己的页表
+    let user_satp = current_user_token();  // 当前用户应用的 页表所在的地址  需要在trap.S中, 等下恢复完寄存器之后 修改的用户应用自己的页表
     extern "C" {
         fn __alltraps();
         fn __restore();
