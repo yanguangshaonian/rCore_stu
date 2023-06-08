@@ -1,8 +1,9 @@
-use crate::config::{kernel_stack_position, TRAP_CONTEXT};
+use crate::config::{TRAP_CONTEXT};
 use crate::mm::address::{PhysPageNum, VirtAddr};
 use crate::mm::memory_set::{KERNEL_SPACE, MapPermission, MemorySet};
 use crate::println;
 use crate::task::context::{TaskContext};
+use crate::task::pid::kernel_stack_position;
 use crate::trap::{trap_handler, TrapContext};
 
 // TCB的字段, 用来保存任务的状态

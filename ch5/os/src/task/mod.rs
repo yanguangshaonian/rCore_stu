@@ -13,6 +13,7 @@ use crate::trap::TrapContext;
 mod context;
 mod switch;
 mod task;
+mod pid;
 
 
 // 公开到外部的一个全局任务管理器的结构体

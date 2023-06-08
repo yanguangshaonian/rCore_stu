@@ -51,7 +51,7 @@ pub fn rust_main(){
     // 初始化动态内存分配器, 使我们能在内核中使用动态大小数据类型
     mm::init();
     use loader;
-    loader::list_apps();
+    println!("{:?}", loader::get_app_data_by_name("00power_3"));
 
     // trap::init();
     // trap::enable_timer_interrupt();  // 允许定时器中断
