@@ -11,7 +11,7 @@ use crate::syscall::syscall;
 use crate::task::{exit_current_and_run_next, suspend_current_and_run_next};
 use crate::timer::set_next_trigger;
 use crate::task::manager::TASK_MANAGER;
-use crate::task::processor::{current_trap_cx, current_user_token};
+use crate::task::processor::{current_task, current_trap_cx, current_user_token, kernel_time_start, user_time_start};
 
 
 
@@ -37,7 +37,7 @@ pub fn trap_handler() -> ! {
     set_kernel_trap_entry();
 
     // 进入到了内核态, 需要把之前的用户消耗时间统计在用户时间上
-    // TASK_MANAGER.kernel_time_start();
+    kernel_time_start();
 
     // 得到当前用户应用 的 trap context, 需要调用一个函数, 因为用户应用的trap context 不再内核空间, 他是在用户空间的次高地址
     let cx = current_trap_cx();
@@ -80,7 +80,7 @@ pub fn trap_handler() -> ! {
         }
     }
     // 即将进入用户态, 把内核使用的时间统计在内核时间上
-    // TASK_MANAGER.user_time_start();
+    user_time_start();
     trap_return()
 }
 

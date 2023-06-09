@@ -1,12 +1,13 @@
 use alloc::sync::Arc;
 use lazy_static::lazy_static;
+use crate::println;
 use crate::task::context::TaskContext;
 use crate::task::switch::__switch;
 use crate::task::task::{TaskControlBlock, TaskStatus};
 use crate::trap::TrapContext;
 use crate::sync::UPSafeCell;
 use crate::task::manager::{pop_task, TASK_MANAGER};
-use crate::timer::get_time_us;
+use crate::timer::{get_time_ms, get_time_us};
 
 ///维护在一个处理器上正在执行的任务, 这在ch4 中是 TaskManager做的, 现在拆分
 pub struct Processor {
@@ -63,11 +64,12 @@ impl Processor {
     }
 
     // 即将进入用户态, 把之前使用的内核时间统计
-    pub fn user_time_start(&mut self) {
+    fn user_time_start(&mut self) {
         let use_clock_time = self.refresh_stop_clock();
         self.current.as_ref().unwrap().inner_exclusive_access().kernel_time += use_clock_time;
     }
-    pub fn kernel_time_start(&mut self) {
+
+    fn kernel_time_start(&mut self) {
         let use_clock_time = self.refresh_stop_clock();
         self.current.as_ref().unwrap().inner_exclusive_access().user_time += use_clock_time;
     }
@@ -117,6 +119,21 @@ pub fn run_tasks() {
     }
 }
 
+
+// 掐表函数
+pub fn refresh_stop_clock() -> usize {
+    PROCESSOR.exclusive_access().refresh_stop_clock()
+}
+
+// 用户应用 进入用户态开始计时
+pub fn user_time_start(){
+    PROCESSOR.exclusive_access().user_time_start();
+}
+
+// 用户应用 进入内核态开始计时
+pub fn kernel_time_start(){
+    PROCESSOR.exclusive_access().kernel_time_start();
+}
 
 // 取出当前正在执行的任务
 pub fn take_current_task() -> Option<Arc<TaskControlBlock>> {
