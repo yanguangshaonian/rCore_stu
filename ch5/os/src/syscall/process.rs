@@ -75,6 +75,21 @@ pub fn sys_exec(path: *const u8) -> isize {
     }
 }
 
+/// pid分为如下几种情况:
+///
+/// - -1 表示等待任意进程结束
+///
+/// - 1235 表示只等待pid为1234的进程
+///
+/// 返回值会返回如下:
+///
+/// - -1 表示要等待的进程不是-1(任意进程)是指定进程, 但是指定进程并没有在children中
+///
+/// - -2 表示目前还没有僵尸进程
+///
+/// - pid 返回被回收的pid
+///
+
 pub fn sys_waitpid(pid: isize, exit_code_ptr: *mut i32) -> isize {
     // 当前进程 这里是父进程
     let task = current_task().unwrap();

@@ -13,7 +13,7 @@ impl Write for Stdout {
     }
 }
 
-// 每次从标准输入读出一个字符
+// 每次从标准输入读出一个字符, 这个会阻塞当前进程
 pub fn getchar() -> u8 {
     let mut c = [0u8; 1];
     sys_read(STDIN, &mut c);
